@@ -2,10 +2,7 @@ import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApiBaseUrl } from '../utils/apiConfig';
 
-const API_URL = getApiBaseUrl();
-
 const api = axios.create({
-  baseURL: API_URL,
   timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
@@ -13,11 +10,13 @@ const api = axios.create({
 });
 
 if (__DEV__) {
-  console.log('[API] Base URL:', API_URL);
+  console.log('[API] Base URL:', getApiBaseUrl());
 }
 
 api.interceptors.request.use(
   async (config) => {
+    config.baseURL = getApiBaseUrl();
+
     try {
       const token = await AsyncStorage.getItem('token');
       if (token) {

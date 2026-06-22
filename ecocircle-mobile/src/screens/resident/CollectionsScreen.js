@@ -7,7 +7,7 @@ import {
   ActivityIndicator,
   Linking,
 } from 'react-native';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Layout from '../../components/common/Layout';
 import ScreenHeader from '../../components/common/ScreenHeader';
@@ -67,8 +67,6 @@ const STATUS_CONFIG = {
 };
 
 export default function ResidentCollectionsScreen() {
-  const navigation = useNavigation();
-
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -95,10 +93,6 @@ export default function ResidentCollectionsScreen() {
   const handleCallDriver = (phoneNum) => {
     if (!phoneNum) return;
     Linking.openURL(`tel:${phoneNum}`);
-  };
-
-  const goToDashboard = () => {
-    navigation.navigate('Dashboard');
   };
 
   const formatDate = (dateStr) => {
@@ -133,8 +127,6 @@ export default function ResidentCollectionsScreen() {
           icon="package-variant-closed"
           title="No Report Today"
           message="You haven't reported garbage for today yet."
-          actionLabel="Report on Home"
-          onAction={goToDashboard}
         />
       ) : !data?.todayReport?.available ? (
         <EmptyState

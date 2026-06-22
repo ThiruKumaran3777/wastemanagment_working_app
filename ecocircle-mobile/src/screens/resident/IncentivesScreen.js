@@ -4,6 +4,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Layout from '../../components/common/Layout';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import api from '../../services/api';
+import { colors } from '../../utils/colors';
+import { borderRadius, spacing } from '../../utils/spacing';
 
 const REWARD_TIERS = [
   { name: 'Seed', min: 0, max: 50 },
@@ -13,17 +15,35 @@ const REWARD_TIERS = [
   { name: 'Planet Saver', min: 500, max: Infinity },
 ];
 
+const RANK_COLORS = {
+  1: { bg: '#fef3c7', text: '#b45309', icon: 'trophy' },
+  2: { bg: '#f5f5f4', text: '#57534e', icon: 'medal' },
+  3: { bg: '#ffedd5', text: '#c2410c', icon: 'medal-outline' },
+};
+
+function getRankStyle(rank) {
+  return RANK_COLORS[rank] || { bg: '#d8f3dc', text: '#2d6a4f' };
+}
+
 export default function IncentivesScreen() {
   const [incentives, setIncentives] = useState([]);
   const [totalPoints, setTotalPoints] = useState(0);
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [ward, setWard] = useState('');
+  const [currentUserRank, setCurrentUserRank] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api
-      .get('/garbage/incentives')
-      .then((res) => {
-        setIncentives(res.data.incentives || []);
-        setTotalPoints(res.data.totalPoints || 0);
+    Promise.all([
+      api.get('/garbage/incentives'),
+      api.get('/garbage/ward-leaderboard'),
+    ])
+      .then(([incentivesRes, leaderboardRes]) => {
+        setIncentives(incentivesRes.data.incentives || []);
+        setTotalPoints(incentivesRes.data.totalPoints || 0);
+        setLeaderboard(leaderboardRes.data.leaderboard || []);
+        setWard(leaderboardRes.data.ward || '');
+        setCurrentUserRank(leaderboardRes.data.currentUserRank ?? null);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -74,6 +94,66 @@ export default function IncentivesScreen() {
                 {nextTier.min - totalPoints} points to {nextTier.name}
               </Text>
             </View>
+          )}
+        </View>
+
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <MaterialCommunityIcons name="trophy" size={20} color="#b45309" />
+            <View style={styles.cardHeaderText}>
+              <Text style={styles.cardTitle}>Ward Leaderboard</Text>
+              {ward ? <Text style={styles.cardSubtitle}>{ward} · Ranked by green points</Text> : null}
+            </View>
+          </View>
+
+          {loading ? (
+            <LoadingSpinner />
+          ) : leaderboard.length === 0 ? (
+            <View style={styles.empty}>
+              <MaterialCommunityIcons name="account-group-outline" size={48} color="#d6d3d1" />
+              <Text style={styles.emptyText}>No residents in your ward yet.</Text>
+            </View>
+          ) : (
+            <>
+              {currentUserRank ? (
+                <View style={styles.rankBanner}>
+                  <MaterialCommunityIcons name="map-marker" size={16} color="#2d6a4f" />
+                  <Text style={styles.rankBannerText}>
+                    Your rank in {ward}: #{currentUserRank}
+                  </Text>
+                </View>
+              ) : null}
+              <FlatList
+                data={leaderboard}
+                keyExtractor={(item) => item.householdId}
+                scrollEnabled={false}
+                renderItem={({ item }) => {
+                  const rankStyle = getRankStyle(item.rank);
+                  return (
+                    <View style={[styles.leaderboardRow, item.isCurrentUser && styles.leaderboardRowHighlight]}>
+                      <View style={[styles.rankBadge, { backgroundColor: rankStyle.bg }]}>
+                        {item.rank <= 3 ? (
+                          <MaterialCommunityIcons name={rankStyle.icon} size={18} color={rankStyle.text} />
+                        ) : (
+                          <Text style={[styles.rankNumber, { color: rankStyle.text }]}>{item.rank}</Text>
+                        )}
+                      </View>
+                      <View style={styles.leaderboardMeta}>
+                        <Text style={[styles.leaderboardName, item.isCurrentUser && styles.leaderboardNameHighlight]}>
+                          {item.name}
+                          {item.isCurrentUser ? ' (You)' : ''}
+                        </Text>
+                        <Text style={styles.leaderboardHousehold}>Household {item.householdId}</Text>
+                      </View>
+                      <View style={styles.leaderboardPointsWrap}>
+                        <MaterialCommunityIcons name="star-four-points" size={14} color="#2d6a4f" />
+                        <Text style={styles.leaderboardPoints}>{item.points}</Text>
+                      </View>
+                    </View>
+                  );
+                }}
+              />
+            </>
           )}
         </View>
 
@@ -201,6 +281,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e7e5e4',
     overflow: 'hidden',
+    marginBottom: 24,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -210,7 +291,73 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#f5f5f4',
   },
+  cardHeaderText: { flex: 1 },
   cardTitle: { fontSize: 16, fontWeight: '700', color: '#1c1917' },
+  cardSubtitle: { fontSize: 12, color: '#78716c', marginTop: 2 },
+  rankBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#d8f3dc',
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: '#c8e6c9',
+  },
+  rankBannerText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#2d6a4f',
+  },
+  leaderboardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f5f5f4',
+    gap: 12,
+  },
+  leaderboardRowHighlight: {
+    backgroundColor: '#f0fdf4',
+  },
+  rankBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: borderRadius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rankNumber: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  leaderboardMeta: {
+    flex: 1,
+  },
+  leaderboardName: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1c1917',
+  },
+  leaderboardNameHighlight: {
+    color: '#2d6a4f',
+  },
+  leaderboardHousehold: {
+    fontSize: 11,
+    color: '#78716c',
+    marginTop: 2,
+  },
+  leaderboardPointsWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  leaderboardPoints: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#2d6a4f',
+  },
   empty: { padding: 48, alignItems: 'center' },
   emptyText: { marginTop: 12, color: '#78716c', fontSize: 14, textAlign: 'center' },
   historyItem: {

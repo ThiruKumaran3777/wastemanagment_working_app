@@ -7,7 +7,6 @@ import { stackScreenOptions, tabBarOptions } from './navigationTheme';
 import ResidentDashboardScreen from '../screens/resident/DashboardScreen';
 import ResidentCollectionsScreen from '../screens/resident/CollectionsScreen';
 import ResidentHistoryScreen from '../screens/resident/HistoryScreen';
-import ResidentStatsScreen from '../screens/resident/StatsScreen';
 import ResidentIncentivesScreen from '../screens/resident/IncentivesScreen';
 import ResidentNotificationsScreen from '../screens/resident/NotificationsScreen';
 
@@ -34,14 +33,6 @@ function HistoryStack() {
   return (
     <Stack.Navigator screenOptions={stackScreenOptions}>
       <Stack.Screen name="HistoryMain" component={ResidentHistoryScreen} />
-    </Stack.Navigator>
-  );
-}
-
-function StatsStack() {
-  return (
-    <Stack.Navigator screenOptions={stackScreenOptions}>
-      <Stack.Screen name="StatsMain" component={ResidentStatsScreen} />
     </Stack.Navigator>
   );
 }
@@ -92,16 +83,6 @@ export default function ResidentNavigator() {
           tabBarLabel: 'History',
           tabBarIcon: ({ color, size }) => (
             <MaterialCommunityIcons name="history" color={color} size={size} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="Stats"
-        component={StatsStack}
-        options={{
-          tabBarLabel: 'Stats',
-          tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="chart-line" color={color} size={size} />
           ),
         }}
       />

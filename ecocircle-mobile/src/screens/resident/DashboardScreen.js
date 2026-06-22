@@ -3,10 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  ActivityIndicator,
-  useWindowDimensions,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -17,79 +13,13 @@ import { colors } from '../../utils/colors';
 import { borderRadius, spacing } from '../../utils/spacing';
 import { shadows } from '../../styles/mobileTheme';
 
-/**
- * ResidentDashboardScreen - Mobile dashboard for residents
- * 
- * Ported from client/src/pages/resident/Dashboard.jsx:
- * - Green theme greeting header with user initials and date
- * - Household identification and ward display
- * - Reporting state card to submit garbage availability (Yes/No)
- * - Segregation options list (biodegradable, recyclable, hazardous, mixed)
- * - Quick stats widgets (household ID, points, residents count, ward)
- * - Eco tips and complete waste segregation lists
- */
-
-const WASTE_TYPES = [
-  {
-    value: 'biodegradable',
-    label: 'Biodegradable',
-    icon: 'leaf',
-    desc: 'Food waste, garden waste',
-    activeColor: '#2d6a4f',
-    bgColor: '#e8f5e9',
-  },
-  {
-    value: 'recyclable',
-    label: 'Recyclable',
-    icon: 'recycle',
-    desc: 'Paper, plastic, metal',
-    activeColor: '#1d4ed8',
-    bgColor: '#eff6ff',
-  },
-  {
-    value: 'hazardous',
-    label: 'Hazardous',
-    icon: 'alert-circle',
-    desc: 'Batteries, chemicals',
-    activeColor: '#d62828',
-    bgColor: '#ffebee',
-  },
-  {
-    value: 'mixed',
-    label: 'Mixed',
-    icon: 'trash-can-outline',
-    desc: 'Unsorted waste',
-    activeColor: '#b45309',
-    bgColor: '#fef3c7',
-  },
-];
-
 export default function ResidentDashboardScreen() {
   const { user, household } = useAuth();
-  const { width } = useWindowDimensions();
-  const isTablet = width >= 768;
-
-  const [todayReport, setTodayReport] = useState(null);
-  const [reported, setReported] = useState(false);
-  const [selectedType, setSelectedType] = useState('biodegradable');
-  const [submitting, setSubmitting] = useState(false);
   const [totalPoints, setTotalPoints] = useState(0);
-  const [showSuccess, setShowSuccess] = useState(false);
 
   useEffect(() => {
-    fetchToday();
     fetchPoints();
   }, []);
-
-  const fetchToday = async () => {
-    try {
-      const res = await api.get('/garbage/today');
-      setReported(res.data.reported);
-      setTodayReport(res.data.report);
-    } catch (err) {
-      console.log('Error fetching today garbage report:', err);
-    }
-  };
 
   const fetchPoints = async () => {
     try {
@@ -98,23 +28,6 @@ export default function ResidentDashboardScreen() {
     } catch (err) {
       console.log('Error fetching points:', err);
     }
-  };
-
-  const submitReport = async (available) => {
-    setSubmitting(true);
-    try {
-      await api.post('/garbage/report', { available, wasteType: selectedType });
-      setReported(true);
-      setShowSuccess(true);
-      setTimeout(() => setShowSuccess(false), 3000);
-      fetchToday();
-      if (available && selectedType !== 'mixed') {
-        fetchPoints();
-      }
-    } catch (err) {
-      console.log('Error submitting report:', err);
-    }
-    setSubmitting(false);
   };
 
   const getGreeting = () => {
@@ -127,15 +40,6 @@ export default function ResidentDashboardScreen() {
   return (
     <Layout title="Home" subtitle="Your dashboard">
       <View style={styles.container}>
-        
-        {/* Success Alert Toast */}
-        {showSuccess ? (
-          <View style={styles.successToast}>
-            <MaterialCommunityIcons name="check-circle" size={18} color="#ffffff" />
-            <Text style={styles.successToastText}>Report submitted successfully!</Text>
-          </View>
-        ) : null}
-
         <LinearGradient
           colors={[colors.primaryDark, colors.primary, '#40916c']}
           start={{ x: 0, y: 0 }}
@@ -161,141 +65,6 @@ export default function ResidentDashboardScreen() {
             </View>
           ) : null}
         </LinearGradient>
-
-        {/* Stats Grid */}
-        <View style={styles.statsGrid}>
-          <View style={styles.statsCard}>
-            <View style={[styles.statsIconBox, { backgroundColor: '#d8f3dc' }]}>
-              <MaterialCommunityIcons name="home-outline" size={20} color="#2d6a4f" />
-            </View>
-            <Text style={styles.statsValueText}>{household?.id || '-'}</Text>
-            <Text style={styles.statsLabelText}>Household ID</Text>
-          </View>
-
-          <View style={styles.statsCard}>
-            <View style={[styles.statsIconBox, { backgroundColor: '#fef3c7' }]}>
-              <MaterialCommunityIcons name="star-outline" size={20} color="#b45309" />
-            </View>
-            <Text style={styles.statsValueText}>{totalPoints}</Text>
-            <Text style={styles.statsLabelText}>Green Points</Text>
-          </View>
-
-          <View style={styles.statsCard}>
-            <View style={[styles.statsIconBox, { backgroundColor: '#eff6ff' }]}>
-              <MaterialCommunityIcons name="account-group-outline" size={20} color="#1d4ed8" />
-            </View>
-            <Text style={styles.statsValueText}>{household?.num_residents || '-'}</Text>
-            <Text style={styles.statsLabelText}>Residents</Text>
-          </View>
-
-          <View style={styles.statsCard}>
-            <View style={[styles.statsIconBox, { backgroundColor: '#e2f1ec' }]}>
-              <MaterialCommunityIcons name="map-marker-outline" size={20} color="#52796f" />
-            </View>
-            <Text style={styles.statsValueText}>{household?.ward || '-'}</Text>
-            <Text style={styles.statsLabelText}>Ward</Text>
-          </View>
-        </View>
-
-        {/* Main Garbage Reporting Card */}
-        <View style={styles.reportingContainerCard}>
-          {reported ? (
-            <View style={styles.reportedOverlayContainer}>
-              <View style={[styles.reportedIconBg, { backgroundColor: todayReport?.available ? '#d8f3dc' : '#f5f5f4' }]}>
-                <MaterialCommunityIcons
-                  name={todayReport?.available ? 'check-circle' : 'close-circle'}
-                  size={48}
-                  color={todayReport?.available ? '#2d6a4f' : '#78716c'}
-                />
-              </View>
-              <Text style={styles.reportedTitle}>
-                {todayReport?.available ? 'Garbage Reported' : 'No Garbage Today'}
-              </Text>
-              <Text style={styles.reportedSubtitle}>
-                {todayReport?.available
-                  ? `Your ${todayReport.waste_type} waste will be collected tomorrow.`
-                  : "You're all clear for today. Thank you!"}
-              </Text>
-              
-              {todayReport?.available && (
-                <View style={styles.reportedTypeBadge}>
-                  <MaterialCommunityIcons name="recycle" size={14} color="#2d6a4f" />
-                  <Text style={styles.reportedTypeBadgeText}>Type: {todayReport.waste_type}</Text>
-                </View>
-              )}
-
-              <TouchableOpacity onPress={() => setReported(false)} style={styles.updateReportButton}>
-                <Text style={styles.updateReportButtonText}>Update Report</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View style={styles.reportFormContent}>
-              <View style={styles.reportHeader}>
-                <MaterialCommunityIcons name="trash-can-outline" size={32} color="#a8a29e" />
-                <Text style={styles.reportTitle}>Do you have garbage for collection?</Text>
-                <Text style={styles.reportSubtitle}>Report your waste availability for tomorrow's collection</Text>
-              </View>
-
-              {/* Selector Waste Type buttons */}
-              <View style={styles.selectorSection}>
-                <Text style={styles.selectorSectionLabel}>Select waste type:</Text>
-                <View style={styles.selectorGrid}>
-                  {WASTE_TYPES.map((wt) => {
-                    const isSelected = selectedType === wt.value;
-                    return (
-                      <TouchableOpacity
-                        key={wt.value}
-                        onPress={() => setSelectedType(wt.value)}
-                        style={[
-                          styles.selectorCard,
-                          isSelected && { borderColor: wt.activeColor, backgroundColor: wt.bgColor },
-                        ]}
-                      >
-                        <MaterialCommunityIcons
-                          name={wt.icon}
-                          size={24}
-                          color={isSelected ? wt.activeColor : '#64748b'}
-                        />
-                        <Text style={styles.selectorLabel}>{wt.label}</Text>
-                        <Text style={styles.selectorDesc} numberOfLines={2}>{wt.desc}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-
-              {/* Action Submit Buttons */}
-              <View style={[styles.actionButtonsRow, isTablet && styles.rowLayout]}>
-                <TouchableOpacity
-                  onPress={() => submitReport(true)}
-                  disabled={submitting}
-                  style={[styles.reportBtnYes, styles.actionButtonFlex]}
-                  accessibilityRole="button"
-                >
-                  {submitting ? (
-                    <ActivityIndicator color="#ffffff" />
-                  ) : (
-                    <View style={styles.btnContent}>
-                      <MaterialCommunityIcons name="check-circle" size={20} color="#ffffff" />
-                      <Text style={styles.btnTextYes}>YES — Have Garbage</Text>
-                    </View>
-                  )}
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={() => submitReport(false)}
-                  disabled={submitting}
-                  style={[styles.reportBtnNo, styles.actionButtonFlex]}
-                  accessibilityRole="button"
-                >
-                  <MaterialCommunityIcons name="close-circle" size={20} color="#44403c" />
-                  <Text style={styles.btnTextNo}>NO — Not Today</Text>
-                </TouchableOpacity>
-              </View>
-
-            </View>
-          )}
-        </View>
 
         {/* Environmental Tips Section */}
         <View style={styles.tipsContainer}>
@@ -335,7 +104,6 @@ export default function ResidentDashboardScreen() {
           </View>
 
           <View style={styles.guideGrid}>
-            {/* Green Category */}
             <View style={[styles.guideBox, { backgroundColor: '#e8f5e9', borderColor: '#c8e6c9' }]}>
               <View style={styles.guideBoxHeader}>
                 <MaterialCommunityIcons name="leaf" size={16} color="#2e7d32" />
@@ -346,7 +114,6 @@ export default function ResidentDashboardScreen() {
               </Text>
             </View>
 
-            {/* Blue Category */}
             <View style={[styles.guideBox, { backgroundColor: '#eff6ff', borderColor: '#bfdbfe' }]}>
               <View style={styles.guideBoxHeader}>
                 <MaterialCommunityIcons name="recycle" size={16} color="#1d4ed8" />
@@ -357,7 +124,6 @@ export default function ResidentDashboardScreen() {
               </Text>
             </View>
 
-            {/* Red Category */}
             <View style={[styles.guideBox, { backgroundColor: '#ffebee', borderColor: '#ffcdd2' }]}>
               <View style={styles.guideBoxHeader}>
                 <MaterialCommunityIcons name="alert-circle" size={16} color="#c62828" />
@@ -368,7 +134,6 @@ export default function ResidentDashboardScreen() {
               </Text>
             </View>
 
-            {/* Orange Category */}
             <View style={[styles.guideBox, { backgroundColor: '#fef3c7', borderColor: '#fde68a' }]}>
               <View style={styles.guideBoxHeader}>
                 <MaterialCommunityIcons name="trash-can" size={16} color="#b45309" />
@@ -380,7 +145,6 @@ export default function ResidentDashboardScreen() {
             </View>
           </View>
         </View>
-
       </View>
     </Layout>
   );
@@ -440,263 +204,6 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.85)',
     fontSize: 13,
     fontWeight: '500',
-  },
-  successToast: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    left: 0,
-    zIndex: 99,
-    backgroundColor: '#2d6a4f',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  successToastText: {
-    color: '#ffffff',
-    fontWeight: '600',
-    fontSize: 14,
-  },
-  welcomeRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 24,
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  greetingText: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: '#1c1917',
-  },
-  dateText: {
-    fontSize: 14,
-    color: '#78716c',
-    marginTop: 4,
-  },
-  headerBadge: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e7e5e4',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-  },
-  headerBadgeText: {
-    color: '#78716c',
-    fontSize: 13,
-  },
-  boldBadgeText: {
-    fontWeight: '700',
-    color: '#2d6a4f',
-  },
-  statsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginBottom: 24,
-  },
-  statsCard: {
-    backgroundColor: colors.surface,
-    borderRadius: borderRadius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.outline,
-    padding: spacing.lg,
-    width: '47%',
-    flexGrow: 1,
-    ...shadows.sm,
-  },
-  statsIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-  },
-  statsValueText: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#1c1917',
-  },
-  statsLabelText: {
-    fontSize: 12,
-    color: '#78716c',
-    marginTop: 2,
-  },
-  reportingContainerCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#d8f3dc',
-    padding: 24,
-    marginBottom: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  reportedOverlayContainer: {
-    alignItems: 'center',
-    paddingVertical: 16,
-  },
-  reportedIconBg: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
-  },
-  reportedTitle: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: '#1c1917',
-    marginBottom: 8,
-  },
-  reportedSubtitle: {
-    fontSize: 14,
-    color: '#78716c',
-    textAlign: 'center',
-    marginBottom: 16,
-    maxWidth: 280,
-    lineHeight: 20,
-  },
-  reportedTypeBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#d8f3dc',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    marginBottom: 24,
-  },
-  reportedTypeBadgeText: {
-    color: '#2d6a4f',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  updateReportButton: {
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-  },
-  updateReportButtonText: {
-    color: '#2d6a4f',
-    fontWeight: '600',
-    fontSize: 14,
-  },
-  reportFormContent: {
-    width: '100%',
-  },
-  reportHeader: {
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  reportTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#1c1917',
-    textAlign: 'center',
-    marginTop: 12,
-    marginBottom: 6,
-  },
-  reportSubtitle: {
-    fontSize: 14,
-    color: '#78716c',
-    textAlign: 'center',
-  },
-  selectorSection: {
-    marginBottom: 28,
-  },
-  selectorSectionLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#44403c',
-    marginBottom: 12,
-    textAlign: 'center',
-  },
-  selectorGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  selectorCard: {
-    width: '47%',
-    flexGrow: 1,
-    minHeight: 100,
-    padding: spacing.lg,
-    borderRadius: borderRadius.lg,
-    borderWidth: 2,
-    borderColor: colors.outline,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  selectorLabel: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#292524',
-    marginTop: 8,
-    marginBottom: 2,
-  },
-  selectorDesc: {
-    fontSize: 11,
-    color: '#78716c',
-    textAlign: 'center',
-    lineHeight: 14,
-    height: 28,
-  },
-  actionButtonsRow: {
-    flexDirection: 'column',
-    gap: 12,
-  },
-  rowLayout: {
-    flexDirection: 'row',
-  },
-  actionButtonFlex: {
-    flex: 1,
-  },
-  reportBtnYes: {
-    height: 52,
-    backgroundColor: '#2d6a4f',
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  btnContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  btnTextYes: {
-    color: '#ffffff',
-    fontWeight: '700',
-    fontSize: 16,
-  },
-  reportBtnNo: {
-    height: 52,
-    backgroundColor: '#f5f5f4',
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    gap: 8,
-  },
-  btnTextNo: {
-    color: '#44403c',
-    fontWeight: '700',
-    fontSize: 16,
   },
   tipsContainer: {
     flexDirection: 'column',

@@ -43,8 +43,8 @@ export default function ResidentLoginScreen() {
 
   return (
     <AuthScreenLayout
-      onBack={() => navigation.navigate('LoginSelector')}
-      backLabel="Portals"
+      onBack={() => navigation.navigate('Landing')}
+      backLabel="Home"
       icon="home"
       accentColor={colors.primary}
       title="Resident Sign In"
@@ -122,11 +122,6 @@ export default function ResidentLoginScreen() {
         </TouchableOpacity>
       </View>
 
-      <View style={styles.portalRow}>
-        <TouchableOpacity style={styles.portalChip} onPress={() => navigation.navigate('DriverLogin')}>
-          <Text style={styles.portalChipText}>Driver Login</Text>
-        </TouchableOpacity>
-      </View>
     </AuthScreenLayout>
   );
 }
@@ -198,27 +193,4 @@ const styles = StyleSheet.create({
   },
   footerText: { color: colors.textSecondary, fontSize: 14 },
   footerLink: { color: colors.primary, fontWeight: '600', fontSize: 14 },
-  portalRow: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    marginTop: spacing.xl,
-    paddingTop: spacing.xl,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.divider,
-  },
-  portalChip: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: borderRadius.md,
-    borderWidth: 1,
-    borderColor: colors.outline,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.background,
-  },
-  portalChipText: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: colors.textSecondary,
-  },
 });

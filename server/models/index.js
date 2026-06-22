@@ -4,7 +4,14 @@ const { v4: uuidv4 } = require('uuid');
 
 const DEFAULT_LOCAL_MONGO_URI = 'mongodb://localhost:27017/ecocircle';
 
-const RAW_MONGO = process.env.LOCAL_MONGO_URI || process.env.MONGO_URI || process.env.MONGODB_URI || process.env.MONGO_ATLAS_URL || process.env.MONGO_ATLAS_RAW || DEFAULT_LOCAL_MONGO_URI;
+// Atlas / cloud URIs take priority over local Compass when configured.
+const RAW_MONGO =
+  process.env.MONGO_ATLAS_URL ||
+  process.env.MONGO_ATLAS_RAW ||
+  process.env.MONGODB_URI ||
+  process.env.MONGO_URI ||
+  process.env.LOCAL_MONGO_URI ||
+  DEFAULT_LOCAL_MONGO_URI;
 
 function normalizeMongoUri(raw) {
   if (!raw) return raw;
@@ -24,21 +31,6 @@ function normalizeMongoUri(raw) {
   const password = authPart.substring(colonIdx + 1);
   return schemePrefix + encodeURIComponent(username) + ':' + encodeURIComponent(password) + '@' + hostPart;
 }
-
-const MONGO_URI = normalizeMongoUri(RAW_MONGO);
-
-if (!MONGO_URI) {
-  console.warn('Warning: no MongoDB URI configured. Falling back to localhost or memory server.');
-}
-
-mongoose.set('strictQuery', false);
-
-const mongooseOptions = {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
-  serverSelectionTimeoutMS: 5000,
-  connectTimeoutMS: 10000,
-};
 
 function ensureDatabaseName(raw, databaseName = 'ecocircle') {
   if (!raw) return raw;
@@ -61,73 +53,88 @@ function ensureDatabaseName(raw, databaseName = 'ecocircle') {
   return raw;
 }
 
+const MONGO_URI = ensureDatabaseName(normalizeMongoUri(RAW_MONGO));
+
+if (!MONGO_URI) {
+  console.warn('Warning: no MongoDB URI configured. Falling back to localhost or memory server.');
+}
+
+mongoose.set('strictQuery', false);
+
+const mongooseOptions = {
+  useNewUrlParser: true,
+  useUnifiedTopology: true,
+  serverSelectionTimeoutMS: 15000,
+  connectTimeoutMS: 15000,
+};
+
 function isLocalMongoUri(raw) {
   return /^(mongodb|mongodb\+srv):\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])/i.test(raw || '');
 }
 
+function isRemoteMongoConfigured() {
+  const candidates = [
+    process.env.MONGO_ATLAS_URL,
+    process.env.MONGO_ATLAS_RAW,
+    process.env.MONGODB_URI,
+    process.env.MONGO_URI,
+  ];
+  return candidates.some((uri) => uri && !isLocalMongoUri(uri));
+}
+
+function getConnectionLabel(uri) {
+  if (!uri) return 'MongoDB';
+  if (isLocalMongoUri(uri)) return 'Local MongoDB (mongodb://localhost:27017/ecocircle)';
+  if (/^mongodb\+srv:/i.test(uri)) return 'MongoDB Atlas (cloud)';
+  return 'MongoDB (remote)';
+}
+
 // Initialize Mongoose with a tiered fallback strategy:
-// 1) Local MongoDB (localhost is the default for local development)
-// 2) Explicit remote URI if one is configured
+// 1) Configured URI (Atlas/cloud when MONGODB_URI is set, otherwise local Compass)
+// 2) Local MongoDB fallback only when no remote URI is configured
 // 3) In-memory MongoDB (mongodb-memory-server) for development when nothing else is available
 (async function initMongoose() {
   const localFallback = ensureDatabaseName(normalizeMongoUri(process.env.LOCAL_MONGO_URI || DEFAULT_LOCAL_MONGO_URI));
+  const remoteConfigured = isRemoteMongoConfigured();
   let memoryServerInstance = null;
+
+  async function connectTo(uri) {
+    await mongoose.connect(uri, mongooseOptions);
+    mongoose.dbMode = isLocalMongoUri(uri) ? 'local' : 'remote';
+    console.log(`Connection successful: ${getConnectionLabel(uri)}`);
+  }
+
   try {
-    let connected = false;
-
-    if (MONGO_URI && isLocalMongoUri(MONGO_URI)) {
-      await mongoose.connect(MONGO_URI, mongooseOptions);
-      mongoose.dbMode = 'local';
-      console.log('Connection successful: Local MongoDB (mongodb://localhost:27017/ecocircle)');
-      connected = true;
+    if (!MONGO_URI) {
+      throw new Error('No MongoDB URI configured');
     }
-
-    if (!connected) {
-      if (localFallback) {
-        try {
-          await mongoose.connect(localFallback, mongooseOptions);
-          mongoose.dbMode = 'local';
-          console.log('Connection successful: Local MongoDB (mongodb://localhost:27017/ecocircle)');
-          connected = true;
-        } catch (localErr) {
-          console.warn('Failed to connect to Local MongoDB:', localErr && localErr.message);
-        }
-      }
-
-      if (!connected && MONGO_URI) {
-        await mongoose.connect(MONGO_URI, mongooseOptions);
-        mongoose.dbMode = isLocalMongoUri(MONGO_URI) ? 'local' : 'remote';
-        console.log('Connection successful: MongoDB');
-        connected = true;
-      }
-
-      if (!connected) {
-        throw new Error('No MongoDB URI configured');
-      }
-    }
+    await connectTo(MONGO_URI);
   } catch (err) {
     console.warn('Primary MongoDB connection failed:', err && err.message);
-    try {
-      await mongoose.connect(localFallback, mongooseOptions);
-      mongoose.dbMode = 'local';
-      console.log('Connection successful: Local MongoDB (mongodb://localhost:27017/ecocircle)');
-    } catch (err2) {
-      console.warn('Failed to connect to Local MongoDB fallback:', err2 && err2.message);
-      console.warn('Attempting to start an in-memory MongoDB for development (mongodb-memory-server)...');
+
+    if (!remoteConfigured) {
       try {
-        // Lazy require so this package is optional in production setups
-        const { MongoMemoryServer } = require('mongodb-memory-server');
-        const mongod = await MongoMemoryServer.create();
-        memoryServerInstance = mongod;
-        const uri = mongod.getUri();
-        await mongoose.connect(uri, mongooseOptions);
-        mongoose.dbMode = 'memory';
-        console.log('Connection successful: In-memory MongoDB (MongoMemoryServer)');
-      } catch (memErr) {
-        console.error('In-memory MongoDB fallback failed:', memErr && memErr.message);
-        console.error('No database connections available. Exiting.');
-        process.exit(1);
+        await connectTo(localFallback);
+      } catch (err2) {
+        console.warn('Failed to connect to Local MongoDB fallback:', err2 && err2.message);
+        console.warn('Attempting to start an in-memory MongoDB for development (mongodb-memory-server)...');
+        try {
+          const { MongoMemoryServer } = require('mongodb-memory-server');
+          const mongod = await MongoMemoryServer.create();
+          memoryServerInstance = mongod;
+          const uri = ensureDatabaseName(mongod.getUri());
+          await mongoose.connect(uri, mongooseOptions);
+          mongoose.dbMode = 'memory';
+          console.log('Connection successful: In-memory MongoDB (MongoMemoryServer)');
+        } catch (memErr) {
+          console.error('In-memory MongoDB fallback failed:', memErr && memErr.message);
+          console.error('No database connections available. Exiting.');
+          process.exit(1);
+        }
       }
+    } else {
+      console.error('MongoDB Atlas connection failed and no local fallback is used when a cloud URI is configured.');
+      process.exit(1);
     }
   }
 

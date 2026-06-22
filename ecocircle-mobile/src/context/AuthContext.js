@@ -41,35 +41,66 @@ export function AuthProvider({ children }) {
    * - If token invalid/expired, clear storage and set user to null
    */
   useEffect(() => {
+    let cancelled = false;
+
     const initializeAuth = async () => {
+      let token = null;
+      let parsedUser = null;
+
       try {
-        const token = await AsyncStorage.getItem('token');
-        const savedUser = await AsyncStorage.getItem('user');
+        const [storedToken, savedUser] = await Promise.all([
+          AsyncStorage.getItem('token'),
+          AsyncStorage.getItem('user'),
+        ]);
+        token = storedToken;
 
         if (token && savedUser) {
           try {
-            // Verify token by fetching profile
-            const res = await api.get('/auth/profile');
-            setUser(res.data.user);
-            setHousehold(res.data.household);
-            // Update stored user with fresh data
-            await AsyncStorage.setItem('user', JSON.stringify(res.data.user));
-          } catch (error) {
-            // Token invalid/expired - clear storage
-            await AsyncStorage.removeItem('token');
+            parsedUser = JSON.parse(savedUser);
+            if (parsedUser && !cancelled) {
+              setUser(parsedUser);
+            }
+          } catch {
             await AsyncStorage.removeItem('user');
-            setUser(null);
-            setHousehold(null);
+            await AsyncStorage.removeItem('token');
+            token = null;
+            parsedUser = null;
           }
         }
       } catch (error) {
         console.error('Auth initialization error:', error);
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+
+      if (cancelled || !token || !parsedUser) {
+        return;
+      }
+
+      try {
+        const res = await api.get('/auth/profile', { timeout: 8000 });
+        if (cancelled) return;
+
+        setUser(res.data.user);
+        setHousehold(res.data.household);
+        await AsyncStorage.setItem('user', JSON.stringify(res.data.user));
+      } catch (error) {
+        if (cancelled) return;
+
+        await AsyncStorage.removeItem('token');
+        await AsyncStorage.removeItem('user');
+        setUser(null);
+        setHousehold(null);
       }
     };
 
     initializeAuth();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   /**
